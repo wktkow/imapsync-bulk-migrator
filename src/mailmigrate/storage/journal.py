@@ -207,9 +207,8 @@ def latest_journal_state(entries: Sequence[JournalEntry]) -> tuple[dict[str, Jou
         if entry.status == "committed":
             committed[cid] = entry
             pending.pop(cid, None)
-        elif entry.status == "pending":
-            if cid not in committed:
-                pending[cid] = entry
+        elif entry.status == "pending" and cid not in committed:
+            pending[cid] = entry
     return committed, pending
 
 
