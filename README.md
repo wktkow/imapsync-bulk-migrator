@@ -1,14 +1,14 @@
 # mailmigrate
 
-Move your emails from an old email account to a new one — **with proof that every single email arrived.**
+Move your inboxes+emails from an old email server/account to a new one.
 
 > **Your old inbox is NEVER deleted or changed.** `mailmigrate` only reads and copies from your old account.
 
-### How it works (4 safe steps)
+### How it works 
 
-1. **Copy to your computer** — Saves a private copy of your emails into a folder on your computer (`./staging`).
+1. **Copy** — Saves a copy of your emails (`./staging`).
 2. **Check the copy** — Makes sure every email and attachment downloaded completely.
-3. **Upload to your new inbox** — Sends the emails to your new account, saving progress after every email so Wi-Fi drops never create duplicates.
+3. **Upload to your new inbox** — Sends the emails to your new account (interrupt safe).
 4. **Double-check every email arrived** — Confirms every email, folder/label, date, and read/starred status is on the new server before you ever close the old one.
 
 Works with **Gmail**, **iCloud Mail**, and **any standard encrypted email server (IMAP)** — including cPanel, DirectAdmin, Roundcube, Dovecot, and Fastmail. No `imapsync` binary needed. Built for both humans and AI agents.
