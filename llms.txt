@@ -1,0 +1,30 @@
+# mailmigrate
+
+> AI-first, auditable, resumable bulk IMAP mailbox migrator for Gmail, iCloud Mail, and any encrypted IMAP server.
+
+## Entry Points
+- CLI: `mailmigrate <command> [--json]` (also `python3 -m mailmigrate`)
+- Schema: `mailmigrate schema --target config` (raw Draft 2020-12 JSON Schema; wrapped in `data.schema` when `--json` or `MAILMIGRATE_FORMAT=json` is set)
+- Output Schema: `mailmigrate schema --target output`
+- Capabilities: `mailmigrate capabilities --json`
+
+## Key Commands
+- `mailmigrate init --preset gmail-to-icloud|icloud-to-gmail|imap-to-gmail|imap-to-imap|gmail-merge|panel-imap`
+- `mailmigrate ai init "<natural language>" [-o migration.yaml] [--offline]`
+- `mailmigrate ai map [config] [--live] [--offline]`
+- `mailmigrate ai diagnose [staging-dir-or-log] [--offline]`
+- `mailmigrate doctor [config] [--online]`
+- `mailmigrate preflight [config] [--dir ./staging]`
+- `mailmigrate run [config] [--dir ./staging] [--dry-run]`
+- `mailmigrate export|audit|import|validate [config] [--dir ./staging]`
+- `mailmigrate status|verify [./staging]`
+- `mailmigrate config validate|show|upgrade [config]`
+- `mailmigrate index directadmin|cpanel --url ... --user ... (--secret file:... | --token file:... [cPanel]) --imap-host ... --all`
+
+## Docs
+- [README.md](README.md): Plain-English quick start and command overview
+- [AGENTS.md](AGENTS.md): Safe operating playbook and codebase architecture
+- [docs/config-reference.md](docs/config-reference.md): v2 YAML/JSON config reference and presets
+- [docs/providers.md](docs/providers.md): Gmail, iCloud, IMAP, Workspace aliases, DirectAdmin/cPanel
+- [docs/safety-and-recovery.md](docs/safety-and-recovery.md): Safety guarantees, recovery, exit codes, cutover checklist
+- [skills/mailmigrate/SKILL.md](skills/mailmigrate/SKILL.md): Reusable AI agent skill

@@ -1,244 +1,194 @@
-# imapsync-bulk-migrator
+# mailmigrate
 
-Move mailboxes between mail servers in steps you can check, so you can prove
-nothing was lost before you shut the old server down.
+Move your emails from an old email account to a new one — **with proof that every single email arrived.**
 
-The tool downloads every message to your disk, checks that copy, uploads it to
-the new server, and then confirms the new server has everything. Interrupted
-steps can be rerun: messages that already made it across are skipped.
+> **Your old inbox is NEVER deleted or changed.** `mailmigrate` only reads and copies from your old account.
 
-- Works with **Gmail**, **iCloud Mail**, and **any IMAP server**, including
-  mail hosted on cPanel or DirectAdmin or read through Roundcube. Any source
-  can go to any target.
-- Can merge several mailboxes into one, and sort them into Gmail labels.
-- Can create or wipe target mailboxes through cPanel or DirectAdmin before
-  importing.
+### How it works (4 safe steps)
 
-It's a command-line tool you run yourself, not a hosted migration service.
-Everything beyond this page is in the [operator guide](docs/operator-guide.md).
+1. **Copy to your computer** — Saves a private copy of your emails into a folder on your computer (`./staging`).
+2. **Check the copy** — Makes sure every email and attachment downloaded completely.
+3. **Upload to your new inbox** — Sends the emails to your new account, saving progress after every email so Wi-Fi drops never create duplicates.
+4. **Double-check every email arrived** — Confirms every email, folder/label, date, and read/starred status is on the new server before you ever close the old one.
 
-## How it works
+Works with **Gmail**, **iCloud Mail**, and **any standard encrypted email server (IMAP)** — including cPanel, DirectAdmin, Roundcube, Dovecot, and Fastmail. No `imapsync` binary needed. Built for both humans and AI agents.
 
-A migration runs in five stages, in this order:
-
-| Stage       | What it does                                                                                             | Changes the target? |
-| ----------- | -------------------------------------------------------------------------------------------------------- | ------------------- |
-| `preflight` | Logs in to both sides and checks accounts, folders, and server features.                                 | No                  |
-| `export`    | Downloads every message into a local staging directory (`.eml` files plus metadata), then runs `audit`. | No                  |
-| `audit`     | Checks that the staged copy is complete and consistent.                                                  | No                  |
-| `import`    | Uploads the staged messages, recording each one in a journal so a rerun resumes where it stopped.       | **Yes**             |
-| `validate`  | Confirms every staged message is in the target.                                                          | No                  |
-
-- `--mode migrate` runs the whole sequence as one resumable command. With
-  Gmail label routing it also sets up labels and filters (see
-  [when Gmail is changed](docs/operator-guide.md#when-gmail-is-changed)).
-- `--mode test` only checks that every account can log in.
-- `preflight` and `migrate` exist only in provider mode.
-
-Each migration keeps its downloaded mail, plans, journals, and reports in its
-**staging directory** (`./exported` by default). Point every stage
-at the same one: `--output-dir` for `preflight`, `export`, and `migrate`;
-`--input-dir` for `audit`, `import`, and `validate`.
-
-> [!WARNING]
-> The staging directory holds a full copy of every mailbox. Protect it, along
-> with your configs, secrets, and logs.
+---
 
 ## Install
 
-Requires Python 3.10 or newer.
+Requires **macOS or Linux** (or Windows via WSL) and **Python 3.10+**.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python3 -m pip install --upgrade pip
-python3 -m pip install -r requirements.txt
+pip install -e .
+mailmigrate --version
 ```
 
-Legacy mode also needs the `imapsync` binary on your `PATH`, which it uses to
-test logins. Provider mode doesn't.
+---
 
-## Quick start
+## 60-Second Quick Start
 
-This example moves one Gmail account to iCloud. Other providers work the same
-way; only the config changes.
+### Step 1: Create your config file (`migration.yaml`)
 
-**1. Write `migration.config.json`.**
+Pick the matching template (**preset**) from the table below, or just describe your move in plain English:
 
-Minimal provider config:
-
-```json
-{
-  "source": {
-    "provider": "gmail",
-    "host": "imap.gmail.com",
-    "gmail_full_visibility_verified": false,
-    "auth": {
-      "method": "xoauth2"
-    }
-  },
-  "target": {
-    "provider": "icloud",
-    "host": "imap.mail.me.com",
-    "auth": {
-      "method": "app_password"
-    }
-  },
-  "migration": {
-    "target_mode": "empty",
-    "folder_map": {
-      "[Gmail]/Sent Mail": "Sent",
-      "[Gmail]/Drafts": "Drafts",
-      "[Gmail]/Trash": "Deleted Messages",
-      "[Gmail]/Spam": "Junk",
-      "[Gmail]/All Mail": "Archive"
-    }
-  },
-  "accounts": [
-    {
-      "source_email": "user@gmail.com",
-      "target_email": "user@icloud.com",
-      "source_auth": {
-        "method": "xoauth2",
-        "username": "user@gmail.com",
-        "token_file": "secrets/user.gmail.token"
-      },
-      "target_auth": {
-        "method": "app_password",
-        "username": "user",
-        "password_file": "secrets/user.icloud.app-password"
-      }
-    }
-  ]
-}
-```
-
-`folder_map` renames Gmail's special folders to their iCloud equivalents.
-
-**2. Put each secret in its own file.** Relative paths start from the config
-file's folder, and each file holds only the secret.
-
-- `secrets/user.gmail.token`: a Gmail OAuth access token. The tool doesn't
-  fetch or refresh tokens, so supply a valid one yourself.
-- `secrets/user.icloud.app-password`: an iCloud
-  [app-specific password](https://support.apple.com/en-us/102654).
-
-**3. Confirm Gmail shows all mail over IMAP**, then change
-`gmail_full_visibility_verified` to `true`. The flag is `false` in the sample
-on purpose: Gmail can hide mail from IMAP, and the tool can't detect it, so
-export refuses to start until you've checked. See the
-[Gmail visibility check](docs/operator-guide.md#gmail-visibility-check).
-
-**4. Check, then migrate.**
+| What are you moving? | Preset (`--preset ...`) |
+| --- | --- |
+| Gmail → iCloud Mail | `gmail-to-icloud` |
+| iCloud Mail → Gmail | `icloud-to-gmail` |
+| Webmail / cPanel / DirectAdmin / other IMAP → Gmail | `imap-to-gmail` |
+| One email server → another email server | `imap-to-imap` |
+| Combine several old inboxes into **one** Gmail (with labels & filters) | `gmail-merge` |
+| Move to a new DirectAdmin or cPanel server (auto-creates mailboxes) | `panel-imap` |
 
 ```bash
-python3 imapsync_bulk_migrator.py --mode preflight --config migration.config.json --output-dir ./exported
-python3 imapsync_bulk_migrator.py --mode migrate --config migration.config.json --output-dir ./exported
+# Option A: Start from a preset
+mailmigrate init --preset gmail-to-icloud -o migration.yaml
+
+# Option B: Describe your move in plain English (works offline too; uses an LLM if an API key is set)
+mailmigrate ai init "Move alice@gmail.com to alice@icloud.com" -o migration.yaml
 ```
 
-Exit code `0` means success. Anything else means stop and read the log (see
-[exit codes](docs/operator-guide.md#exit-codes)). If `migrate` is interrupted,
-run it again with the same staging directory. Its report is written to
-`exported/migration-report.json`.
+Open `migration.yaml` and replace the example email addresses with your own. *(Generated Gmail configs default to `xoauth2:file:secrets/...token`; if you prefer a simpler Gmail App Password, change `source_auth` to `app_password:file:secrets/alice.gmail.app-password` as shown below.)*
 
-To run the stages one at a time instead:
+Here is what a complete Gmail → iCloud config looks like:
+
+```yaml
+version: 2
+
+source:
+  provider: gmail                 # auto-fills imap.gmail.com (port 993, encrypted)
+  verified_full_imap: false       # change to true AFTER checking Gmail IMAP settings below
+
+target:
+  provider: icloud                # auto-fills imap.mail.me.com (port 993, encrypted)
+
+accounts:
+  - from: alice@gmail.com
+    to: alice@icloud.com
+    source_auth: app_password:file:secrets/alice.gmail.app-password
+    target_auth: app_password:file:secrets/alice.icloud.app-password
+```
+
+Standard folder names (like `[Gmail]/Sent Mail → Sent Messages`, `[Gmail]/Trash → Deleted Messages`, `[Gmail]/Spam → Junk`) are mapped for you automatically.
+
+### Step 2: Save your passwords in private files
+
+Never paste real passwords into `migration.yaml`. Create each exact file listed under `source_auth` and `target_auth` in your `migration.yaml` inside `secrets/`:
 
 ```bash
-python3 imapsync_bulk_migrator.py --mode export --config migration.config.json --output-dir ./exported
-python3 imapsync_bulk_migrator.py --mode import --config migration.config.json --input-dir ./exported
-python3 imapsync_bulk_migrator.py --mode validate --config migration.config.json --input-dir ./exported
+mkdir -p secrets && chmod 700 secrets
+printf '%s' 'PASTE_OLD_INBOX_APP_PASSWORD' > secrets/alice.gmail.app-password
+printf '%s' 'PASTE_NEW_INBOX_APP_PASSWORD' > secrets/alice.icloud.app-password
+chmod 600 secrets/*   # locks these files so only your user account can read them
 ```
 
-Always pass `--config` to these: only `preflight` and `migrate` default to
-`migration.config.json`. To re-check an existing export, run `--mode audit`.
-To see every flag, run `python3 imapsync_bulk_migrator.py --help`.
+- **iCloud Mail** always requires an **App-Specific Password** (create one at [account.apple.com](https://account.apple.com) → Sign-In & Security → App-Specific Passwords).
+- **Gmail** works with a **Gmail App Password** (`app_password:file:...`, easiest for simple moves) or an **OAuth2 token** (`xoauth2:file:...`, required if you want automatic Gmail labels or filters). See [Providers & Panels](docs/providers.md).
+- Prefer environment variables instead of files? Use `app_password:env:GMAIL_APP_PW` or `xoauth2:env:GMAIL_TOKEN`.
 
-## Which mode do I need?
+> **If using Gmail (1-minute safety check):** Open Gmail on the web → **Settings (gear) → See all settings → Forwarding and POP/IMAP** → turn **Enable IMAP** on and pick **"Do not limit the number of messages in an IMAP folder"**. Then open the **Labels** tab and make sure **All Mail** and every label you care about has **Show in IMAP** checked. Once checked, change `verified_full_imap: false` to `true` in `migration.yaml`.
 
-The tool picks the mode from the config file: `source` and `target` objects
-mean provider mode; a `server` object means legacy mode.
-
-| You want to…                                                    | Use                                                                                                    |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Move mail to or from Gmail or iCloud                            | [Provider mode](docs/operator-guide.md#provider-mode)                                                  |
-| Move mail to a different address or provider                    | [Provider mode](docs/operator-guide.md#provider-mode)                                                  |
-| Move mail hosted on cPanel, DirectAdmin, or Roundcube over IMAP | [Provider mode with `"provider": "imap"`](docs/operator-guide.md#generic-imap-roundcube-directadmin-and-cpanel-mail) |
-| Merge several mailboxes into one                                | [Many-to-one merges](docs/operator-guide.md#many-to-one-merges)                                         |
-| Merge several mailboxes into one Gmail account, sorted by label | [Gmail label routing](docs/operator-guide.md#gmail-label-routing)                                      |
-| Move same-address mailboxes between two IMAP servers            | [Legacy mode](#legacy-mode-in-brief)                                                                   |
-| Create or wipe target mailboxes through cPanel or DirectAdmin   | [Legacy mode with panel flags](docs/operator-guide.md#directadmin-and-cpanel)                          |
-
-## Providers and credentials
-
-| `provider` | `host`             | Allowed `auth.method`                 |
-| ---------- | ------------------ | ------------------------------------- |
-| `gmail`    | `imap.gmail.com`   | `xoauth2`, `app_password`             |
-| `icloud`   | `imap.mail.me.com` | `app_password`                        |
-| `imap`     | your server        | `password`, `app_password`, `xoauth2` |
-
-For `imap`, use either `"ssl": true` (implicit TLS, the default) or
-`"ssl": false, "starttls": true`; cleartext IMAP is rejected before any
-password is sent.
-
-Each `auth` block holds at most one secret: `password_file` (not for
-`xoauth2`), `token_file` (`xoauth2` only), `env_var`, or an inline `password`.
-With more than one account, credentials go on each account
-(`accounts[].source_auth`, `accounts[].target_auth`). The one exception is a
-`many_to_one` merge where every account shares one target, which can keep the
-target login on `target.auth`. Unknown or misspelled
-fields in a provider config are rejected, so a typo can't silently switch off
-a safeguard.
-Details: [settings](docs/operator-guide.md#settings) and
-[credentials](docs/operator-guide.md#credentials).
-
-## Legacy mode in brief
-
-For same-address moves between two IMAP servers. Start from an
-`export.pass.config.json` with a `server` and `accounts` (see the
-[legacy config](docs/operator-guide.md#legacy-config), or
-[generate one from a panel](docs/operator-guide.md#generating-a-config-from-a-panel)):
+### Step 3: Check, practice-run, and move your emails
 
 ```bash
-python3 imapsync_bulk_migrator.py --mode export --config export.pass.config.json --output-dir ./exported
-python3 imapsync_bulk_migrator.py --mode import --config import.pass.config.json --input-dir ./exported
-python3 imapsync_bulk_migrator.py --mode validate --config import.pass.config.json --input-dir ./exported
+mailmigrate doctor            # checks your config, password files, and free disk space
+mailmigrate run --dry-run     # safe practice run: tests logins & counts emails (changes nothing on your email servers)
+mailmigrate run               # copies to ./staging, checks, uploads, and verifies every email
 ```
 
-Export writes an `import.pass.config.json` template (unless one already
-exists), with the target host set to `CHANGE_ME.example.com`. Fill in the target `server` before importing, and
-keep `source_server` as it is. Adding panel flags to `import` creates missing
-mailboxes through [cPanel or DirectAdmin](docs/operator-guide.md#directadmin-and-cpanel),
-and `--reset` [wipes and recreates them](docs/operator-guide.md#destructive-reset).
+---
 
-## Before you shut down the old server
+## What if Something Stops or Goes Wrong?
 
-Don't retire the source server until all of these are true:
+- **Wi-Fi dropped, laptop slept, or you pressed Ctrl-C?** Just run `mailmigrate run` again (with the same `--dir`, which defaults to `./staging`). It remembers every email already uploaded and skips it automatically — **zero duplicates**.
+- **You got an error and aren't sure what to fix?** Run `mailmigrate ai diagnose` — it inspects what failed and gives you exact next steps in plain English (works offline, no AI key needed).
+- **Want to check progress?** Run `mailmigrate status` to see how many emails are copied, uploaded, and double-checked.
+- **Want extra proof before closing your old email?** Run `mailmigrate verify` to re-check every downloaded email and attachment on your computer.
 
-- [ ] Export finished without ignored errors.
-- [ ] The staged audit passed.
-- [ ] Import finished with no unresolved pending journal entries.
-- [ ] Validation passed.
-- [ ] If Gmail is the source or target, you did the
-  [visibility check](docs/operator-guide.md#gmail-visibility-check) yourself.
-- [ ] Representative mailbox spot checks confirm folders, flags, message
-  bodies, dates, and labels where applicable.
-- [ ] MX/DNS cutover, a final pass for mail that arrived during the migration,
-  backups, and a rollback plan are documented outside this tool.
+---
 
-## Limitations
+## Everyday Commands
 
-- `--reset` deletes target mailbox contents. Keep independent backups.
-- IMAP UIDs aren't preserved, and Gmail targets don't keep `\Deleted` as a
-  flag on appended messages.
-- Live credentials are required for final proof: tests and dry runs can't
-  guarantee that every provider accepts every operation in production.
+Every command supports `--json` (or `MAILMIGRATE_FORMAT=json`) for clean machine-readable output. Migration commands default to `--dir ./staging`.
 
-The full list is in [known constraints](docs/operator-guide.md#known-constraints).
+| Command | What it does | Changes new inbox? |
+| --- | --- | --- |
+| `mailmigrate init --preset <name>` | Create a ready-to-edit `migration.yaml` | No |
+| `mailmigrate ai init "<plain English>" -o migration.yaml` | Generate `migration.yaml` from a sentence (omit `-o` to print to terminal) | No |
+| `mailmigrate doctor [--online]` | Check config, password files, disk space, and (with `--online`) logins | No |
+| `mailmigrate run [--dry-run]` | Run the full migration (`preflight → export → audit → import → validate`) | **Yes** (unless `--dry-run`) |
+| `mailmigrate status [DIR]` | Show progress, pending emails, and last run status | No |
+| `mailmigrate ai diagnose [DIR\|LOG]` | Explain errors in plain English and tell you how to fix them | No |
+
+<details>
+<summary><strong>Advanced, Step-by-Step & Automation Commands</strong></summary>
+
+| Command | What it does | Changes new inbox? |
+| --- | --- | --- |
+| `mailmigrate preflight` | Test logins, count emails, and save a locked folder/routing plan | No |
+| `mailmigrate export` | Step 1+2 only: copy emails to `--dir` and check them | No |
+| `mailmigrate audit [--remote]` | Re-check local staged files (and optionally compare against old server) | No |
+| `mailmigrate import [--dry-run]` | Step 3 only: upload staged emails using a crash-safe progress log | **Yes** (unless `--dry-run`) |
+| `mailmigrate validate` | Step 4 only: double-check every email, date, flag, and label arrived | No |
+| `mailmigrate verify [DIR]` | Offline check of every downloaded `.eml` file and attachment in `--dir` | No |
+| `mailmigrate config validate\|show\|upgrade` | Check config, print it with passwords hidden, or upgrade old JSON configs | No |
+| `mailmigrate index directadmin\|cpanel` | Export mailbox list from DirectAdmin or cPanel into a config file | No |
+| `mailmigrate ai map [--live]` | Suggest folder-to-label routing rules from your folders | No |
+| `mailmigrate schema [--target config\|output]` | Print JSON Schema for editor autocomplete or AI agents | No |
+| `mailmigrate capabilities [--json]` | Print all commands, presets, and providers (add `--json` for AI agents) | No |
+
+</details>
+
+<details>
+<summary><strong>Plain-English Cheat Sheet (Zero Jargon)</strong></summary>
+
+| Word | What it means |
+| --- | --- |
+| **IMAP** | The standard encrypted protocol email apps (Apple Mail, Thunderbird, `mailmigrate`) use to talk to email servers. |
+| **YAML (`migration.yaml`)** | A simple text file with `key: value` lines that tells `mailmigrate` which email accounts to move. |
+| **Preset** | A fill-in-the-blank starter `migration.yaml` for a common move (like Gmail → iCloud). |
+| **Staging folder (`--dir ./staging`)** | The private folder on your computer where emails are safely copied and checked before uploading. Never hand-edit files inside it. |
+| **Dry-run (`--dry-run`)** | A safe practice run that checks logins, counts emails, and saves local plans without changing anything on your email servers. |
+| **App Password** | A special 16-character password generated in Apple/Google security settings so an app can sign in without your main account password. |
+| **OAuth2 (`xoauth2`)** | A login token issued by Google — required when `mailmigrate` needs to create Gmail labels or filters automatically. |
+| **Routing** | Rules for combining multiple old inboxes into one shared inbox (for example, putting `sales@` emails under a `Sales` Gmail label). |
+| **Reset (`--reset`)** | A destructive hosting-panel option that deletes and recreates a target mailbox on DirectAdmin/cPanel before importing. Always preview with `--dry-run` first; live runs require `--reset-confirm <target-host>`. |
+
+</details>
+
+---
+
+## AI-First Usage
+
+- **For AI agents:** Read [AGENTS.md](AGENTS.md), [llms.txt](llms.txt), or install [skills/mailmigrate/SKILL.md](skills/mailmigrate/SKILL.md). Pass `--json` to any command to get a predictable JSON response (`ok`, `exit_code`, `summary`, `data`, `warnings`, `errors[].fix_hint`, `next_steps`).
+- **Built-in AI commands (`ai init`, `ai map`, `ai diagnose`):** Work offline out of the box (no API key required). To enable LLM help, set `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `AI_API_KEY` + `AI_BASE_URL` (with optional `AI_MODEL` / `AI_PROVIDER` for Ollama, LiteLLM, or OpenRouter). **Passwords, tokens, and email bodies are never sent to any AI model.**
+
+---
+
+## Upgrading from v1 / Legacy Configs
+
+Old `migration.config.json` files auto-load directly; single-server `export.pass.config.json` files should be upgraded first so you can set your new `target.host`:
+
+```bash
+mailmigrate config upgrade export.pass.config.json -o migration.yaml
+```
+
+The legacy root scripts (`imapsync_bulk_migrator.py`, `directadmin_indexer.py`, `cpanel_indexer.py`, `verify_export.py`) still work as thin wrappers around `mailmigrate`, with no `imapsync` binary needed.
+
+---
+
+## Documentation
+
+- [Config Reference](docs/config-reference.md) — Presets, YAML format, password syntax, merge options, and folder routing.
+- [Providers & Panels](docs/providers.md) — Step-by-step setup for Gmail, iCloud Mail, generic IMAP, Google Workspace aliases, DirectAdmin, and cPanel.
+- [Safety & Recovery](docs/safety-and-recovery.md) — Plain-English safety guarantees, recovery guide, exit codes, and cutover checklist.
 
 ## Development
 
 ```bash
-python3 -m pip install -r requirements-dev.txt
-python3 -m pytest
-python3 -m compileall components imapsync_bulk_migrator.py directadmin_indexer.py cpanel_indexer.py verify_export.py
+pip install -e ".[dev]"
+make check          # runs pytest, ruff, and mypy
 ```

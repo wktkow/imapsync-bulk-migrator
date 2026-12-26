@@ -1,12 +1,13 @@
 # Documentation
 
-This directory holds the longer-form operator documentation for
-`imapsync-bulk-migrator`.
+New here? Start with the [60-Second Quick Start in README.md](../README.md).
 
-- [Operator Guide](operator-guide.md): provider workflows, opt-in account/folder
-  routing, Gmail label and `deliveredto:` filter provisioning, optional Google
-  Workspace user-alias creation, plan/report artifacts, hosting-panel reset
-  flows, validation, constraints, and official behavior references.
+## Guides for Humans
+- [Config Reference](config-reference.md) — Starter presets, simple `migration.yaml` examples, password files, merge settings, and folder routing rules.
+- [Providers & Panels](providers.md) — Click-by-click setup for Gmail, iCloud Mail, other IMAP servers, Google Workspace aliases, DirectAdmin, and cPanel.
+- [Safety & Recovery](safety-and-recovery.md) — How your old emails stay untouched, how to resume after a crash or error, cutover checklist, and exit codes.
 
-For the concrete five-source-to-one-Gmail example, see
-[MailA through MailE](operator-guide.md#maila-through-maile-example).
+## Guides for AI Agents
+- [AGENTS.md](../AGENTS.md) — Safe step-by-step playbook, non-negotiable safety rules, and code architecture.
+- [llms.txt](../llms.txt) — Short machine-friendly index of commands and docs.
+- [skills/mailmigrate/SKILL.md](../skills/mailmigrate/SKILL.md) — Reusable AI agent skill.

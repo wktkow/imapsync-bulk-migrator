@@ -27,11 +27,18 @@ LOG_imapsync/
 # Project artifacts and local data (prevent accidental commits)
 # Exported mail data and logs
 exported/
+staging/
 logs/
 opt/
 
 # Migrator config files (and their common backup variants)
 # Canonical names
+migration.yaml
+migration.yml
+migration.*.yaml
+migration.*.yml
+migration.json
+migration.*.json
 export.pass.config.json*
 import.pass.config.json*
 
