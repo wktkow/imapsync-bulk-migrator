@@ -1079,7 +1079,7 @@ def validate_existing_staging_bindings(
             )
     configured_acct_paths = [layout.account_dir(a.source_email) for a in config.accounts]
     configured_acct_dirs = {p.name for p in configured_acct_paths}
-    existing_configured_paths = [p for p in configured_acct_paths if p.exists() and not p.is_symlink()]
+    candidate_configured_paths = [p for p in configured_acct_paths if not p.is_symlink()]
     if layout.root.is_dir():
         for child in sorted(layout.root.iterdir()):
             if child.name.startswith(".") or child.name == "reports":
@@ -1093,7 +1093,7 @@ def validate_existing_staging_bindings(
             if not child.is_dir() or child.name in configured_acct_dirs:
                 continue
             same_as_configured = False
-            for cfg_p in existing_configured_paths:
+            for cfg_p in candidate_configured_paths:
                 with contextlib.suppress(OSError):
                     if os.path.samefile(child, cfg_p):
                         same_as_configured = True
